@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# database and uploads (back these up, never commit them)
+/prisma/*.db
+/prisma/*.db-journal
+/uploads
+!.env.example

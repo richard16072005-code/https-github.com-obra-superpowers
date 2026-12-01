@@ -1,26 +1,63 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+  Casava Construction brand theme.
+  Colours come from the logo. Change them here and the whole app follows.
+*/
+@theme {
+  --font-sans: "Montserrat", ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand: #e3262b;        /* Casava Red: main buttons, active menu, highlights */
+  --color-brand-dark: #c11d22;   /* Red when hovered / pressed */
+  --color-brand-soft: #fdeaea;   /* Very light red for active menu background */
+  --color-ink: #111111;          /* Charcoal Black: headings, sidebar text */
+  --color-surface: #f5f5f5;      /* Light Grey: cards and section backgrounds */
+  --color-muted: #6b7280;        /* Mid Grey: secondary text */
+  --color-line: #e5e7eb;         /* Borders and dividers */
+
+  --color-success: #16a34a;      /* On track / paid */
+  --color-success-soft: #dcfce7;
+  --color-warning: #f59e0b;      /* Warning / pending */
+  --color-warning-soft: #fef3c7;
+  --color-warning-ink: #92400e;  /* Readable dark amber for text */
+  --color-danger: #dc2626;       /* Real problems only: over budget / overdue */
+  --color-danger-soft: #fee2e2;
+
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.25rem;
+
+  --shadow-soft: 0 1px 2px rgb(17 17 17 / 0.04), 0 4px 16px rgb(17 17 17 / 0.06);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  font-size: 16px; /* Minimum body size, never go below this */
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #ffffff;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-weight: 400;
+  line-height: 1.55;
+}
+
+h1, h2, h3, h4 {
+  font-weight: 700;
+  color: var(--color-ink);
+  line-height: 1.25;
+}
+
+/* Clear keyboard focus ring everywhere */
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--color-brand) 45%, transparent);
+  outline-offset: 2px;
+}
+
+/* Leave room for the bottom bar on tablet/mobile, including the phone's home bar */
+.pb-bottom-bar {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 1024px) {
+  .pb-bottom-bar { padding-bottom: 2.5rem; }
 }
