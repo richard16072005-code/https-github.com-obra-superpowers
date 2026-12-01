@@ -20,7 +20,8 @@
  *                      + any costs not linked to a budget line
  *                      (unused contingency is counted as a cost until the job is Complete)
  *   Forecast profit  = forecast revenue − forecast cost
- * When a project is COMPLETE there's nothing left to come, so forecast cost = actual spent + committed.
+ * When a project is COMPLETE there's nothing left to come, so forecast cost = actual spent + committed,
+ * and budget lines only go red (over budget), never amber.
  * Result: on day one, forecast profit = the Profit Margin line. It then moves as real costs
  * come in over budget, or as extra costs are approved.
  */
@@ -178,7 +179,10 @@ export function calcProjectFinance(input: {
   income: IncomeInput[];
 }): ProjectFinance {
   const { project, costs, variations, income } = input;
-  const lines = calcBudgetLines(input.lines, costs, variations);
+  const complete = project.status === "COMPLETE";
+  // On a finished job, being close to budget isn't a warning any more; only overspends are.
+  const calm = (h: Health): Health => (complete && h === "warning" ? "good" : h);
+  const lines = calcBudgetLines(input.lines, costs, variations).map((l) => ({ ...l, health: calm(l.health) }));
   const lineIds = new Set(input.lines.map((l) => l.id));
 
   const approved = variations.filter(isApproved);
@@ -234,7 +238,7 @@ export function calcProjectFinance(input: {
     forecastProfitCents,
     forecastMarginBps: marginBps(revenueCents, forecastCostCents),
     budgetUsedBps,
-    budgetHealth: healthFromUsage(budgetUsedBps),
+    budgetHealth: calm(healthFromUsage(budgetUsedBps)),
     lines,
   };
 }

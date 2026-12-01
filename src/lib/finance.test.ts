@@ -170,6 +170,25 @@ describe("forecast final profit", () => {
   });
 });
 
+describe("finished jobs", () => {
+  it("don't show amber warnings, only real overspends", () => {
+    const f = finance({
+      status: "COMPLETE",
+      costs: [
+        { budgetLineId: "carp", status: "SPENT", amountCents: 3900000 }, // 97.5%: amber on a live job
+        { budgetLineId: "elec", status: "SPENT", amountCents: 3100000 }, // over budget
+      ],
+    });
+    expect(f.lines.find((l) => l.id === "carp")!.health).toBe("good");
+    expect(f.lines.find((l) => l.id === "elec")!.health).toBe("over");
+    expect(f.budgetHealth).toBe("good"); // 70k of 80k overall
+  });
+  it("live jobs still warn at 80%", () => {
+    const f = finance({ costs: [{ budgetLineId: "carp", status: "SPENT", amountCents: 3900000 }] });
+    expect(f.lines.find((l) => l.id === "carp")!.health).toBe("warning");
+  });
+});
+
 describe("money in / gross profit", () => {
   it("separates invoiced from received, and gross profit = invoiced − spent", () => {
     const f = calcProjectFinance({

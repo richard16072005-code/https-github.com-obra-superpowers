@@ -15,5 +15,5 @@ export function middleware(req: NextRequest) {
 
 export const config = {
   // Everything except the login page, Next.js internals and public files (logo etc.)
-  matcher: ["/((?!login|_next/static|_next/image|favicon.ico|logo.png|.*\\.(?:png|jpg|jpeg|svg|ico)$).*)"],
+  matcher: ["/((?!login|api/logo|_next/static|_next/image|favicon.ico|logo.png|.*\\.(?:png|jpg|jpeg|svg|ico)$).*)"],
 };

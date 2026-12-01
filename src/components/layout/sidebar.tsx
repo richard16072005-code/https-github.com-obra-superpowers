@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { Logo } from "@/components/shared/logo";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogOut } from "lucide-react";
@@ -15,7 +15,7 @@ export function Sidebar({ userName, roleName }: { userName: string; roleName: st
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 flex-col border-r border-line bg-white lg:flex">
       <Link href="/" className="block px-6 pb-4 pt-6" aria-label="Casava Construction Hub, go to Home">
-        <Image src="/logo.png" alt="Casava Construction" width={542} height={160} priority className="h-auto w-52" />
+        <Logo className="w-52" />
       </Link>
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2" aria-label="Main menu">

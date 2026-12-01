@@ -178,3 +178,9 @@ export function monthsIn(p: Period): Period[] {
   }
   return out;
 }
+
+/** "3 days overdue", "1 day overdue". */
+export function overdueText(end: Date, from: Date = today()): string {
+  const n = daysBetween(end, from);
+  return `${n} ${n === 1 ? "day" : "days"} overdue`;
+}

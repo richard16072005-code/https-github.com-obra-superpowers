@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Logo } from "@/components/shared/logo";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { LoginForm } from "./login-form";
@@ -12,14 +12,7 @@ export default async function LoginPage() {
     <main className="flex min-h-screen items-center justify-center bg-surface px-4 py-10">
       <div className="w-full max-w-md">
         <div className="rounded-2xl bg-white p-8 shadow-soft sm:p-10">
-          <Image
-            src="/logo.png"
-            alt="Casava Construction"
-            width={542}
-            height={160}
-            priority
-            className="mx-auto mb-8 h-auto w-64"
-          />
+          <Logo className="mx-auto mb-8 w-64" />
           <h1 className="mb-1 text-2xl">Welcome back</h1>
           <p className="mb-7 text-base text-muted">Sign in to Casava Construction Hub.</p>
           <LoginForm />
