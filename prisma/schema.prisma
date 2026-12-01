@@ -1,5 +1,17 @@
 // Casava Construction Hub database.
 // SQLite for now. To move to Postgres later, change `provider` and DATABASE_URL.
+//
+// MONEY RULES
+// - Every money field ends in "Cents" and is a whole number of cents, EXCLUDING GST.
+//   ($12,450.00 is stored as 1245000.) GST is added only when showing inc-GST figures.
+// - Every percentage field ends in "Bps" (basis points): 10% = 1000, 15% = 1500, 2.5% = 250.
+// DATES
+// - Calendar dates (start, finish, invoice dates) are stored as midnight UTC on that day.
+// SOFT DELETE
+// - `deletedAt` set = in the bin. Lets us offer "Undo" after a delete.
+//
+// SQLite has no enums, so status/type fields are text. Allowed values are listed
+// beside each field and live in src/lib/constants.ts.
 
 generator client {
   provider = "prisma-client-js"
@@ -10,14 +22,271 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Roles: OWNER, PROJECT_MANAGER, ADMIN (SQLite has no enums, so stored as text)
+// ---------------------------------------------------------------- People
+
+/// Someone who can sign in. Tradies don't sign in (for now).
 model User {
   id           String   @id @default(cuid())
   name         String
   email        String   @unique
   passwordHash String
-  role         String   @default("ADMIN")
+  role         String   @default("ADMIN") // OWNER | PROJECT_MANAGER | ADMIN
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  managedProjects  Project[]     @relation("ProjectManager")
+  raisedVariations Variation[]   @relation("RaisedBy")
+  uploadedFiles    ProjectFile[]
+}
+
+/// Company details and defaults. There is only ever one row (id = 1).
+model CompanySettings {
+  id                    Int      @id @default(1)
+  companyName           String
+  abn                   String?
+  address               String?
+  phone                 String?
+  email                 String?
+  logoPath              String   @default("/logo.png")
+  gstRateBps            Int      @default(1000) // 10%
+  defaultMarkupBps      Int      @default(1500) // markup on extra costs passed to the client
+  defaultContingencyBps Int      @default(1000) // contingency line on new budgets
+  updatedAt             DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------- Trades
+
+/// A subcontractor or supplier.
+model Trade {
+  id              String    @id @default(cuid())
+  businessName    String
+  tradeType       String // one of BUDGET_CATEGORIES (e.g. ELECTRICAL)
+  contactName     String?
+  phone           String?
+  email           String?
+  abn             String?
+  insuranceExpiry DateTime?
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  stages      Stage[]
+  budgetLines BudgetLine[]
+  costs       CostEntry[]
+  variations  Variation[]
+}
+
+// ---------------------------------------------------------------- Projects
+
+model Project {
+  id                 String    @id @default(cuid())
+  name               String
+  clientName         String
+  clientPhone        String?
+  clientEmail        String?
+  siteAddress        String
+  status             String    @default("QUOTED") // QUOTED | WON | IN_PROGRESS | ON_HOLD | COMPLETE
+  startDate          DateTime?
+  targetFinishDate   DateTime?
+  contractValueCents Int       @default(0) // ex-GST, as signed (approved extra costs are added on top)
+  colour             String // used on the calendar
+  notes              String?
+  projectManagerId   String?
+  projectManager     User?     @relation("ProjectManager", fields: [projectManagerId], references: [id], onDelete: SetNull)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  deletedAt          DateTime?
+
+  stages      Stage[]
+  budgetLines BudgetLine[]
+  costs       CostEntry[]
+  income      IncomeEntry[]
+  variations  Variation[]
+  files       ProjectFile[]
+}
+
+/// A stage or milestone on the schedule (demolition, framing, handover…).
+model Stage {
+  id          String    @id @default(cuid())
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name        String
+  startDate   DateTime
+  endDate     DateTime
+  tradeId     String?
+  trade       Trade?    @relation(fields: [tradeId], references: [id], onDelete: SetNull)
+  completedAt DateTime?
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  variations Variation[]
+
+  @@index([projectId])
+  @@index([startDate])
+}
+
+// ---------------------------------------------------------------- Budgets
+
+/// One line of a project's budget, e.g. "Electrical: $18,500".
+/// Approved extra costs are NOT written into budgetCents; they're added on top when
+/// calculating (see src/lib/finance.ts), so rejecting or deleting one can never leave
+/// the budget wrong.
+model BudgetLine {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  category    String // one of BUDGET_CATEGORIES, incl. CONTINGENCY and PROFIT_MARGIN
+  tradeId     String?
+  trade       Trade?   @relation(fields: [tradeId], references: [id], onDelete: SetNull)
+  budgetCents Int      @default(0)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  costs      CostEntry[]
+  variations Variation[]
+
+  @@unique([projectId, category])
+}
+
+/// A reusable budget split, e.g. "Kitchen & Bathroom Reno".
+model BudgetTemplate {
+  id          String         @id @default(cuid())
+  name        String
+  description String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  deletedAt   DateTime?
+  lines       TemplateLine[]
+}
+
+model TemplateLine {
+  id         String         @id @default(cuid())
+  templateId String
+  template   BudgetTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  category   String
+  percentBps Int // share of the contract value; a template's lines add up to 10000 (100%)
+}
+
+// ---------------------------------------------------------------- Money Out / Money In
+
+/// Money Out: a trade invoice, materials, hire or other cost.
+/// COMMITTED = quote accepted or order placed, not invoiced yet.
+/// SPENT     = invoice received (the actual cost).
+model CostEntry {
+  id            String      @id @default(cuid())
+  projectId     String
+  project       Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  budgetLineId  String?
+  budgetLine    BudgetLine? @relation(fields: [budgetLineId], references: [id], onDelete: SetNull)
+  tradeId       String?
+  trade         Trade?      @relation(fields: [tradeId], references: [id], onDelete: SetNull)
+  variationId   String?
+  variation     Variation?  @relation(fields: [variationId], references: [id], onDelete: SetNull)
+  type          String // TRADE_INVOICE | MATERIALS | HIRE | OTHER
+  status        String      @default("SPENT") // COMMITTED | SPENT
+  description   String
+  supplierName  String? // for suppliers that aren't in Trades
+  invoiceNumber String?
+  amountCents   Int // ex-GST
+  date          DateTime
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  deletedAt     DateTime?
+
+  @@index([projectId])
+  @@index([date])
+}
+
+/// Money In: a progress claim or invoice to the client, and when it was paid.
+model IncomeEntry {
+  id          String     @id @default(cuid())
+  projectId   String
+  project     Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  variationId String?
+  variation   Variation? @relation(fields: [variationId], references: [id], onDelete: SetNull)
+  type        String // DEPOSIT | PROGRESS_CLAIM | VARIATION | FINAL | OTHER
+  reference   String? // e.g. "Claim 3" or invoice number
+  description String
+  amountCents Int // ex-GST
+  dateRaised  DateTime
+  datePaid    DateTime? // empty = not paid yet
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  deletedAt   DateTime?
+
+  @@index([projectId])
+  @@index([dateRaised])
+}
+
+// ---------------------------------------------------------------- Extra Costs (Variations)
+
+model Variation {
+  id              String      @id @default(cuid())
+  projectId       String
+  project         Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  number          Int // shown as VAR-001, VAR-002… (per project)
+  title           String // short summary, e.g. "Rotten subfloor in kitchen"
+  description     String // what happened
+  budgetLineId    String? // which trade/category it affects
+  budgetLine      BudgetLine? @relation(fields: [budgetLineId], references: [id], onDelete: SetNull)
+  tradeId         String?
+  trade           Trade?      @relation(fields: [tradeId], references: [id], onDelete: SetNull)
+  reason          String // UNFORESEEN | CLIENT_REQUEST | DESIGN_CHANGE | COUNCIL | REWORK
+  costCents       Int // our estimated cost, ex-GST
+  markupBps       Int // markup applied if the client pays
+  priceCents      Int // price to client ex-GST (0 if we absorb it)
+  whoPays         String // CLIENT | CONTINGENCY | MARGIN
+  extraDays       Int         @default(0)
+  stageId         String? // schedule stage that may need pushing out
+  stage           Stage?      @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  scheduleApplied Boolean     @default(false) // extra days already applied to the schedule
+  status          String      @default("DRAFT") // DRAFT | SENT | APPROVED | REJECTED | INVOICED | PAID
+  raisedById      String?
+  raisedBy        User?       @relation("RaisedBy", fields: [raisedById], references: [id], onDelete: SetNull)
+  raisedAt        DateTime    @default(now())
+  sentAt          DateTime?
+  decidedAt       DateTime? // approved or rejected
+  invoicedAt      DateTime?
+  paidAt          DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  deletedAt       DateTime?
+
+  photos VariationPhoto[]
+  costs  CostEntry[]
+  income IncomeEntry[]
+
+  @@unique([projectId, number])
+}
+
+model VariationPhoto {
+  id          String    @id @default(cuid())
+  variationId String
+  variation   Variation @relation(fields: [variationId], references: [id], onDelete: Cascade)
+  path        String // relative to the uploads folder
+  caption     String?
+  createdAt   DateTime  @default(now())
+}
+
+// ---------------------------------------------------------------- Files
+
+model ProjectFile {
+  id           String    @id @default(cuid())
+  projectId    String
+  project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  path         String // relative to the uploads folder
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String?
+  uploadedBy   User?     @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime  @default(now())
+  deletedAt    DateTime?
+
+  @@index([projectId])
 }
