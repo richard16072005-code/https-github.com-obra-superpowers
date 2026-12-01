@@ -17,7 +17,7 @@ export function BottomBar({ userName, roleName }: { userName: string; roleName: 
   const more = NAV_ITEMS.filter((i) => !BOTTOM_BAR_HREFS.includes(i.href));
   const moreActive = more.some((i) => isActive(pathname, i.href));
 
-  const tab = "flex flex-1 flex-col items-center justify-center gap-1 py-2 text-sm font-semibold min-h-16";
+  const tab = "flex min-w-0 flex-1 flex-col items-center justify-start gap-1 px-1 pt-2.5 pb-2 text-center text-[13px] font-semibold leading-tight min-h-16";
 
   return (
     <>
@@ -35,13 +35,13 @@ export function BottomBar({ userName, roleName }: { userName: string; roleName: 
               aria-current={active ? "page" : undefined}
               className={cn(tab, active ? "text-brand" : "text-ink")}
             >
-              <Icon className="size-6" aria-hidden />
+              <Icon className="size-6 shrink-0" aria-hidden />
               {item.short ?? item.label}
             </Link>
           );
         })}
         <button type="button" onClick={() => setOpen(true)} className={cn(tab, moreActive ? "text-brand" : "text-ink")}>
-          <Menu className="size-6" aria-hidden />
+          <Menu className="size-6 shrink-0" aria-hidden />
           More
         </button>
       </nav>

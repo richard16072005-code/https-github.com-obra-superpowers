@@ -130,6 +130,7 @@ export function ScheduleCalendar({ stages, projects, todayIso }: { stages: CalSt
           buttonText={{ today: "Today", month: "Month", week: "Week", list: "List" }}
           views={{ listMonth: { listDayFormat: { weekday: "long", day: "numeric", month: "short" }, listDaySideFormat: false } }}
           dayMaxEventRows={4}
+          allDayText="All day"
           events={events}
           editable
           eventStartEditable

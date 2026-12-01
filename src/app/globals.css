@@ -91,3 +91,5 @@ h1, h2, h3, h4 {
   .casava-cal .fc .fc-toolbar { justify-content: center; }
   .casava-cal .fc .fc-toolbar-title { font-size: 1.25rem; }
 }
+/* Always fill the box (also keeps saved/printed copies of the page from cutting off Sunday) */
+.casava-cal .fc .fc-scrollgrid, .casava-cal .fc .fc-scrollgrid table, .casava-cal .fc .fc-daygrid-body, .casava-cal .fc .fc-col-header, .casava-cal .fc .fc-list-table { width: 100% !important; }
