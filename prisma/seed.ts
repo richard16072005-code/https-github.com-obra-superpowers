@@ -15,7 +15,7 @@
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
 import { applyMarkup } from "../src/lib/money";
-import { makeDate } from "../src/lib/dates";
+import { addDays, makeDate } from "../src/lib/dates";
 import { BUDGET_CATEGORIES, PROJECT_COLOURS } from "../src/lib/constants";
 
 const db = new PrismaClient();
@@ -42,6 +42,9 @@ function abn(seed: number): string {
 }
 
 async function wipe() {
+  await db.invoiceLine.deleteMany();
+  await db.incomeEntry.deleteMany();
+  await db.invoice.deleteMany();
   await db.variationPhoto.deleteMany();
   await db.projectFile.deleteMany();
   await db.incomeEntry.deleteMany();
@@ -87,6 +90,15 @@ async function main() {
   const pm = users.PROJECT_MANAGER;
 
   // ------------------------------------------------------------ company settings
+  const sampleCompany = {
+    abn: abn(551_204_337), address: "Sydney NSW", email: "office@casava.example",
+    bankAccountName: "Casava Construction Pty Ltd", bankBsb: "123-456", bankAccountNumber: "1234 5678",
+  };
+  const current = await db.companySettings.findUnique({ where: { id: 1 } });
+  if (current) {
+    const fill = Object.fromEntries(Object.entries(sampleCompany).filter(([k]) => !current[k as keyof typeof current]));
+    if (Object.keys(fill).length) await db.companySettings.update({ where: { id: 1 }, data: fill });
+  }
   await db.companySettings.upsert({
     where: { id: 1 },
     update: {},
@@ -96,6 +108,7 @@ async function main() {
       gstRateBps: 1000,
       defaultMarkupBps: 1500,
       defaultContingencyBps: 1000,
+      ...sampleCompany,
     },
   });
 
@@ -117,9 +130,39 @@ async function main() {
   ];
   const t: Record<string, string> = {};
   for (const [i, { key, ...data }] of tradeData.entries()) {
-    const trade = await db.trade.create({ data: { ...data, abn: abn(318_204_550 + i * 7_919) } });
+    const bank = { bankAccountName: data.businessName, bankBsb: `1${String(i).padStart(2, "0")}-${String(200 + i * 37).padStart(3, "0")}`, bankAccountNumber: `${4100 + i * 13} ${String(5000 + i * 271).padStart(4, "0")}` };
+    const trade = await db.trade.create({ data: { ...data, ...bank, abn: abn(318_204_550 + i * 7_919) } });
     t[key] = trade.id;
   }
+
+  // ------------------------------------------------------------ client invoices (INV-0001…) with their Money In entries
+  let invoiceNo = 0;
+  async function invoice(projectId: string, issue: Date, lines: [string, number, string?][], paid: Date | null, draft = false) {
+    invoiceNo += 1;
+    const ref = `INV-${String(invoiceNo).padStart(4, "0")}`;
+    const status = draft ? "DRAFT" : paid ? "PAID" : "SENT";
+    const inv = await db.invoice.create({
+      data: {
+        number: invoiceNo, projectId, status, issueDate: issue, dueDate: addDays(issue, 14), sentAt: draft ? null : issue, paidDate: paid,
+        lines: { create: lines.map(([description, dollars, variationId], i) => ({ description, amountCents: $(dollars), variationId, sortOrder: i })) },
+      },
+    });
+    if (!draft) {
+      await db.incomeEntry.create({
+        data: {
+          projectId, invoiceId: inv.id, reference: ref, type: lines.every((l) => l[2]) ? "VARIATION" : "PROGRESS_CLAIM",
+          description: lines.length === 1 ? lines[0][0] : `${lines[0][0]} + ${lines.length - 1} more`,
+          amountCents: lines.reduce((a, l) => a + $(l[1]), 0), dateRaised: issue, datePaid: paid,
+          variationId: lines.length === 1 ? lines[0][2] : undefined,
+        },
+      });
+    }
+  }
+
+  // Bills: due 14 days after the invoice date; most are paid a couple of days before that
+  const UNPAID = new Set(["Plastering: 50% progress", "Re-sand and patch living room (VAR-004)", "Waterproofing membrane and tile adhesive", "Smith Rough-in"]);
+  const billDates = (date: Date, key: string, status = "SPENT") =>
+    status !== "SPENT" ? {} : { dueDate: addDays(date, 14), paidDate: UNPAID.has(key) ? null : addDays(date, 12) };
 
   // Which trade normally does each budget line
   const lineTrade: Record<string, string | undefined> = {
@@ -208,21 +251,13 @@ async function main() {
   ];
   for (const [cat, type, tradeId, description, dollars, date, invoiceNumber, v] of hCosts) {
     await db.costEntry.create({
-      data: { projectId: henderson.id, budgetLineId: hb.ids[cat], tradeId, type, status: "SPENT", description, amountCents: $(dollars), date, invoiceNumber, variationId: v ? hVar.id : undefined },
+      data: { projectId: henderson.id, budgetLineId: hb.ids[cat], tradeId, type, status: "SPENT", description, amountCents: $(dollars), date, invoiceNumber, variationId: v ? hVar.id : undefined, ...billDates(date, "henderson") },
     });
   }
-  const hIncome: [string, string, string, number, Date, Date | null, boolean?][] = [
-    ["DEPOSIT", "Claim 1", "Deposit (10%)", 8_650, d(2026, 2, 20), d(2026, 2, 24)],
-    ["PROGRESS_CLAIM", "Claim 2", "Rough-in and plaster complete (30%)", 25_950, d(2026, 3, 30), d(2026, 4, 7)],
-    ["PROGRESS_CLAIM", "Claim 3", "Joinery and tiling complete (30%)", 25_950, d(2026, 5, 8), d(2026, 5, 15)],
-    ["FINAL", "Claim 4", "Practical completion (30%)", 25_950, d(2026, 5, 29), d(2026, 6, 10)],
-    ["VARIATION", "VAR-001", "Extra power points in kitchen", 1_380, d(2026, 5, 29), d(2026, 6, 10), true],
-  ];
-  for (const [type, reference, description, dollars, dateRaised, datePaid, v] of hIncome) {
-    await db.incomeEntry.create({
-      data: { projectId: henderson.id, type, reference, description, amountCents: $(dollars), dateRaised, datePaid, variationId: v ? hVar.id : undefined },
-    });
-  }
+  await invoice(henderson.id, d(2026, 2, 20), [["Claim 1: deposit (10%)", 8_650]], d(2026, 2, 24));
+  await invoice(henderson.id, d(2026, 3, 30), [["Claim 2: rough-in and plaster complete (30%)", 25_950]], d(2026, 4, 7));
+  await invoice(henderson.id, d(2026, 5, 8), [["Claim 3: joinery and tiling complete (30%)", 25_950]], d(2026, 5, 15));
+  await invoice(henderson.id, d(2026, 5, 29), [["Claim 4: practical completion (30%)", 25_950], ["VAR-001: Extra power points in kitchen", 1_380, hVar.id]], d(2026, 6, 10));
 
   // ============================================================ 2. Smith St: IN PROGRESS
   const smith = await db.project.create({
@@ -349,21 +384,16 @@ async function main() {
   const varIds: Record<string, string> = { v1: var1.id, v2: var2.id, v4: var4.id };
   for (const [cat, type, tradeId, description, dollars, date, status, invoiceNumber, v] of sCosts) {
     await db.costEntry.create({
-      data: { projectId: smith.id, budgetLineId: sb.ids[cat], tradeId, type, status, description, amountCents: $(dollars), date, invoiceNumber, variationId: v ? varIds[v] : undefined },
+      data: {
+        projectId: smith.id, budgetLineId: sb.ids[cat], tradeId, type, status, description, amountCents: $(dollars), date, invoiceNumber, variationId: v ? varIds[v] : undefined,
+        ...billDates(date, cat === "ELECTRICAL" && description === "Rough-in" ? "Smith Rough-in" : description, status),
+      },
     });
   }
-  const sIncome: [string, string, string, number, Date, Date | null, string?][] = [
-    ["DEPOSIT", "Claim 1", "Deposit (10%)", 24_800, d(2026, 9, 1), d(2026, 9, 5)],
-    ["VARIATION", "VAR-001", "Asbestos removal", 4_830, d(2026, 9, 22), d(2026, 9, 29), "v2"],
-    ["PROGRESS_CLAIM", "Claim 2", "Demolition and subfloor complete (15%)", 37_200, d(2026, 10, 3), d(2026, 10, 13)],
-    ["VARIATION", "VAR-002", "Rotten subfloor under kitchen", 7_877.5, d(2026, 11, 20), null, "v1"],
-    ["PROGRESS_CLAIM", "Claim 3", "Frame and rough-in complete (20%)", 49_600, d(2026, 11, 24), d(2026, 12, 1)],
-  ];
-  for (const [type, reference, description, dollars, dateRaised, datePaid, v] of sIncome) {
-    await db.incomeEntry.create({
-      data: { projectId: smith.id, type, reference, description, amountCents: $(dollars), dateRaised, datePaid, variationId: v ? varIds[v] : undefined },
-    });
-  }
+  await invoice(smith.id, d(2026, 9, 1), [["Claim 1: deposit (10%)", 24_800]], d(2026, 9, 5));
+  await invoice(smith.id, d(2026, 9, 22), [["VAR-001: Asbestos found behind bathroom wall sheeting", 4_830, var2.id]], d(2026, 9, 29));
+  await invoice(smith.id, d(2026, 10, 3), [["Claim 2: demolition and subfloor complete (15%)", 37_200]], d(2026, 10, 13));
+  await invoice(smith.id, d(2026, 11, 20), [["VAR-002: Rotten subfloor under kitchen", 7_877.5, var1.id]], null);
 
   // ============================================================ 3. Nguyen Granny Flat: WON (upcoming)
   const nguyen = await db.project.create({
@@ -407,9 +437,9 @@ async function main() {
   await db.costEntry.create({
     data: { projectId: nguyen.id, budgetLineId: nb.ids.MATERIALS, tradeId: t.supplies, type: "MATERIALS", status: "COMMITTED", description: "Frame and truss order (quote accepted)", amountCents: $(14_500), date: d(2026, 11, 24) },
   });
-  await db.incomeEntry.create({
-    data: { projectId: nguyen.id, type: "DEPOSIT", reference: "Claim 1", description: "Deposit (10%)", amountCents: $(16_500), dateRaised: d(2026, 11, 20), datePaid: d(2026, 11, 25) },
-  });
+  await invoice(nguyen.id, d(2026, 11, 20), [["Claim 1: deposit (10%)", 16_500]], d(2026, 11, 25));
+  await invoice(smith.id, d(2026, 11, 24), [["Claim 3: frame and rough-in complete (20%)", 49_600]], d(2026, 12, 1));
+  await invoice(smith.id, d(2026, 12, 2), [["Claim 4: plaster complete (15%)", 37_200]], null, true);
 
   // ------------------------------------------------------------ budget templates
   const templates: [string, string, Record<string, number>][] = [
@@ -431,7 +461,7 @@ async function main() {
     });
   }
 
-  console.log("✓ Sample data loaded: 3 users, 11 trades, 3 projects, 6 extra costs, 3 budget templates.");
+  console.log(`✓ Sample data loaded: 3 users, 11 trades, 3 projects, 6 extra costs, ${invoiceNo} invoices, 3 budget templates.`);
   console.log(`  Sign in with owner@casava.com.au / pm@casava.com.au / admin@casava.com.au, password: ${SAMPLE_PASSWORD}`);
 }
 

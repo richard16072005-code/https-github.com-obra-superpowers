@@ -69,6 +69,36 @@ export function CompanyForm({ initial }: { initial: CompanyInput }) {
         </Field>
       </section>
 
+      <section className="space-y-5 border-t border-line pt-6">
+        <h3 className="text-lg font-bold">Invoices and bills</h3>
+        <p className="-mt-3 text-base text-muted">Your bank details are printed on client invoices so they know where to pay.</p>
+        <Field label="Account name" htmlFor="bankAccountName" optional>
+          <Input id="bankAccountName" value={v.bankAccountName} onChange={set("bankAccountName")} placeholder="e.g. Casava Construction Pty Ltd" />
+        </Field>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="BSB" htmlFor="bankBsb" optional error={errors.bankBsb}>
+            <Input id="bankBsb" inputMode="numeric" value={v.bankBsb} onChange={set("bankBsb")} placeholder="e.g. 062-000" />
+          </Field>
+          <Field label="Account number" htmlFor="bankAccountNumber" optional>
+            <Input id="bankAccountNumber" inputMode="numeric" value={v.bankAccountNumber} onChange={set("bankAccountNumber")} placeholder="e.g. 1234 5678" />
+          </Field>
+        </div>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label="Client invoices are due after" htmlFor="invoiceTermsDays" error={errors.invoiceTermsDays} help="The due date on new invoices is the invoice date plus this many days.">
+            <div className="flex items-center gap-3">
+              <Input id="invoiceTermsDays" inputMode="numeric" className="w-24" value={v.invoiceTermsDays} onChange={set("invoiceTermsDays")} />
+              <span className="text-base text-muted">days</span>
+            </div>
+          </Field>
+          <Field label="We usually pay bills within" htmlFor="billTermsDays" error={errors.billTermsDays} help="The due date on new bills from trades and suppliers, unless you set one.">
+            <div className="flex items-center gap-3">
+              <Input id="billTermsDays" inputMode="numeric" className="w-24" value={v.billTermsDays} onChange={set("billTermsDays")} />
+              <span className="text-base text-muted">days</span>
+            </div>
+          </Field>
+        </div>
+      </section>
+
       <Button type="submit" size="lg" disabled={saving}>
         <Check /> {saving ? "Saving…" : "Save Settings"}
       </Button>

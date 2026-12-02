@@ -35,6 +35,8 @@ export default async function SettingsPage() {
               initial={{
                 companyName: s.companyName, abn: s.abn ?? "", address: s.address ?? "", phone: s.phone ?? "", email: s.email ?? "",
                 gst: bpsToInput(s.gstRateBps), markup: bpsToInput(s.defaultMarkupBps), contingency: bpsToInput(s.defaultContingencyBps),
+                invoiceTermsDays: String(s.invoiceTermsDays), billTermsDays: String(s.billTermsDays),
+                bankAccountName: s.bankAccountName ?? "", bankBsb: s.bankBsb ?? "", bankAccountNumber: s.bankAccountNumber ?? "",
               }}
             />
           </Card>

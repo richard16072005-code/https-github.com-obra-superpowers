@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { fail } from "@/lib/action-result";
+import { syncInvoice } from "@/lib/invoice-sync";
 
 /**
  * Soft delete ("move to the bin") and restore, for anything with a deletedAt column.
@@ -18,6 +19,7 @@ const KINDS = {
   income: db.incomeEntry,
   file: db.projectFile,
   template: db.budgetTemplate,
+  invoice: db.invoice,
 } as const;
 
 export type BinKind = keyof typeof KINDS;
@@ -29,6 +31,8 @@ async function setDeleted(kind: BinKind, id: string, deletedAt: Date | null) {
   const model = KINDS[kind] as any;
   try {
     await model.update({ where: { id }, data: { deletedAt } });
+    // Deleting / restoring an invoice also removes / restores its Money In entry and extra-cost status
+    if (kind === "invoice") await syncInvoice(db, id);
   } catch {
     return fail("That item couldn't be found. It may already have been removed.");
   }

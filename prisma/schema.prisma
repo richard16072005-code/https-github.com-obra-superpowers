@@ -52,6 +52,11 @@ model CompanySettings {
   gstRateBps            Int      @default(1000) // 10%
   defaultMarkupBps      Int      @default(1500) // markup on extra costs passed to the client
   defaultContingencyBps Int      @default(1000) // contingency line on new budgets
+  invoiceTermsDays      Int      @default(14) // client invoices are due this many days after the invoice date
+  billTermsDays         Int      @default(14) // default due date for bills from trades and suppliers
+  bankAccountName       String? // shown on client invoices so they know where to pay
+  bankBsb               String?
+  bankAccountNumber     String?
   updatedAt             DateTime @updatedAt
 }
 
@@ -59,18 +64,21 @@ model CompanySettings {
 
 /// A subcontractor or supplier.
 model Trade {
-  id              String    @id @default(cuid())
-  businessName    String
-  tradeType       String // one of BUDGET_CATEGORIES (e.g. ELECTRICAL)
-  contactName     String?
-  phone           String?
-  email           String?
-  abn             String?
-  insuranceExpiry DateTime?
-  notes           String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-  deletedAt       DateTime?
+  id                String    @id @default(cuid())
+  businessName      String
+  tradeType         String // one of BUDGET_CATEGORIES (e.g. ELECTRICAL)
+  contactName       String?
+  phone             String?
+  email             String?
+  abn               String?
+  insuranceExpiry   DateTime?
+  notes             String?
+  bankAccountName   String? // where we pay them
+  bankBsb           String?
+  bankAccountNumber String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
 
   stages      Stage[]
   budgetLines BudgetLine[]
@@ -105,6 +113,7 @@ model Project {
   income      IncomeEntry[]
   variations  Variation[]
   files       ProjectFile[]
+  invoices    Invoice[]
 }
 
 /// A stage or milestone on the schedule (demolition, framing, handover…).
@@ -194,19 +203,28 @@ model CostEntry {
   invoiceNumber String?
   amountCents   Int // ex-GST
   date          DateTime
+  // Bills to pay (only for SPENT costs, i.e. an invoice has come in)
+  dueDate       DateTime?
+  paidDate      DateTime? // empty = still to pay
+  billFilePath  String? // photo/PDF of the supplier's invoice (relative to uploads)
+  billFileName  String?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
   deletedAt     DateTime?
 
   @@index([projectId])
   @@index([date])
+  @@index([paidDate])
 }
 
 /// Money In: a progress claim or invoice to the client, and when it was paid.
+/// Invoices made in the app keep their Money In entry in step automatically (invoiceId set).
 model IncomeEntry {
   id          String     @id @default(cuid())
   projectId   String
   project     Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  invoiceId   String?    @unique
+  invoice     Invoice?   @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
   variationId String?
   variation   Variation? @relation(fields: [variationId], references: [id], onDelete: SetNull)
   type        String // DEPOSIT | PROGRESS_CLAIM | VARIATION | FINAL | OTHER
@@ -257,9 +275,10 @@ model Variation {
   updatedAt       DateTime    @updatedAt
   deletedAt       DateTime?
 
-  photos VariationPhoto[]
-  costs  CostEntry[]
-  income IncomeEntry[]
+  photos       VariationPhoto[]
+  costs        CostEntry[]
+  income       IncomeEntry[]
+  invoiceLines InvoiceLine[]
 
   @@unique([projectId, number])
 }
@@ -289,4 +308,39 @@ model ProjectFile {
   deletedAt    DateTime?
 
   @@index([projectId])
+}
+
+// ---------------------------------------------------------------- Client invoices
+
+/// A tax invoice to the client (INV-0001…). Drafts don't count anywhere; once SENT it
+/// appears in Money In (via its IncomeEntry) and any extra costs on it become Invoiced.
+model Invoice {
+  id        String        @id @default(cuid())
+  number    Int           @unique // shown as INV-0001
+  projectId String
+  project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  status    String        @default("DRAFT") // DRAFT | SENT | PAID  (overdue is worked out from the due date)
+  issueDate DateTime
+  dueDate   DateTime
+  sentAt    DateTime?
+  paidDate  DateTime?
+  notes     String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  deletedAt DateTime?
+  lines     InvoiceLine[]
+  income    IncomeEntry?
+
+  @@index([projectId])
+}
+
+model InvoiceLine {
+  id          String     @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice    @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description String
+  amountCents Int // ex GST
+  variationId String? // set when this line bills an approved extra cost
+  variation   Variation? @relation(fields: [variationId], references: [id], onDelete: SetNull)
+  sortOrder   Int        @default(0)
 }

@@ -6,12 +6,13 @@ import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/shared/page-header";
 import { HealthLabel, Money, PercentBar, ProjectStatusBadge, StatCard, profitTone } from "@/components/shared/indicators";
 import { requireUser } from "@/lib/auth";
-import { getProjectsWithFinance, getTrades } from "@/lib/data";
+import { getProjectsWithFinance, getSettings, getTrades } from "@/lib/data";
+import { invoiceNumber } from "@/lib/invoicing";
 import { db } from "@/lib/db";
 import { buildAlerts } from "@/lib/alerts";
 import { ACTIVE_PROJECT_STATUSES, COMING_UP_DAYS } from "@/lib/constants";
 import { addDays, calendarMonth, formatDateShort, inPeriod, relativeDays, today } from "@/lib/dates";
-import { formatMoney, formatPercent, sumCents } from "@/lib/money";
+import { addGst, formatMoney, formatPercent, sumCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Home · Casava Construction Hub" };
@@ -34,11 +35,20 @@ export default async function HomePage() {
   const horizon = addDays(now, COMING_UP_DAYS);
   const comingUp = stages.filter((s) => !s.completedAt && s.startDate >= now && s.startDate <= horizon && s.project.status !== "COMPLETE");
   const onNow = stages.filter((s) => !s.completedAt && s.startDate < now && s.endDate >= now);
+  const [unpaidBills, sentInvoices, settings] = await Promise.all([
+    db.costEntry.findMany({ where: { deletedAt: null, status: "SPENT", paidDate: null, project: { deletedAt: null } }, include: { trade: true } }),
+    db.invoice.findMany({ where: { deletedAt: null, status: "SENT", project: { deletedAt: null } }, include: { project: true } }),
+    getSettings(),
+  ]);
   const alerts = buildAlerts(
     projects.map((p) => ({ id: p.id, name: p.name, status: p.status, forecastProfitCents: p.finance.forecastProfitCents, lines: p.finance.lines })),
     stages.filter((s) => s.project.status !== "COMPLETE").map((s) => ({ name: s.name, projectId: s.projectId, projectName: s.project.name, endDate: s.endDate, done: !!s.completedAt })),
     trades,
-    now
+    now,
+    {
+      bills: unpaidBills.map((b) => ({ supplier: b.trade?.businessName ?? b.supplierName ?? "a supplier", dueDate: b.dueDate, paidDate: b.paidDate, amountIncCents: addGst(b.amountCents, settings.gstRateBps) })),
+      invoices: sentInvoices.map((i) => ({ id: i.id, label: invoiceNumber(i.number), clientName: i.project.clientName, status: i.status, dueDate: i.dueDate, paidDate: i.paidDate })),
+    }
   );
   const firstName = user.name.split(" ")[0];
 

@@ -42,13 +42,25 @@ If **we** are covering the cost, choose "We absorb it": from contingency (profit
   - If you're copying the total off an invoice, tap **Amount includes GST** and we'll take the GST out for you.
 - The **Profit & Loss** menu page shows the whole business by month, quarter or financial year (July–June), with charts. Use **PDF Report**, **Excel** or **CSV** to send it to the accountant.
 
+### Invoices & Bills: getting paid, and paying others
+**Invoices (what clients owe us)**
+1. Tap **+ New Invoice**, choose the project and add a line for each thing you're charging for (e.g. "Claim 4: lock-up (20%)"). Approved extra costs show in a pink box; tap **Add to Invoice**. Enter amounts **without GST**; the GST and total are worked out for you.
+2. Tap **Save & Mark as Sent**, then **Download PDF** and email it to the client. It's a proper tax invoice with your ABN and bank details.
+3. When the money arrives, tap **Client Has Paid**. Money In, Profit & Loss and any extra costs on the invoice update by themselves.
+
+**Bills to Pay (what we owe trades and suppliers)**
+- When a trade's invoice arrives, tap **+ Add a Bill**, copy in the total (tap **Amount includes GST**) and take a photo of their invoice.
+- The list shows what's still owing, soonest due first, with the trade's BSB and account number. Overdue bills go red and show on Home.
+- After you've paid, tap **Mark as Paid**.
+
 ### Trades: your subbies
-- **+ Add Trade** stores their phone, email, ABN and insurance expiry. Tap a phone number to call.
+- **+ Add Trade** stores their phone, email, ABN, insurance expiry and bank details (under **More details**). Tap a phone number to call.
 - Open a trade to see every stage, budget line, cost and extra cost they're linked to.
 - We warn you 30 days before their insurance expires.
 
 ### Settings
 - Company details, logo, default GST, markup and contingency.
+- **Your bank details and payment terms** (printed on your invoices). Please replace the sample bank details before sending real invoices.
 - **Who can sign in** (Owner only).
 - **Download Backup**: please do this every week and keep the file somewhere safe.
 

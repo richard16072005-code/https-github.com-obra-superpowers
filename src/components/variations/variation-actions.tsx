@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowRight, CalendarClock, Check, CircleDollarSign, Receipt, RotateCcw, Send, ThumbsDown, ThumbsUp } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, CalendarClock, FileText, Check, CircleDollarSign, Receipt, RotateCcw, Send, ThumbsDown, ThumbsUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -18,7 +19,7 @@ const ACTIONS: Record<string, { label: string; icon: React.ReactNode; confirm?: 
   SENT: { label: "Mark as Sent to Client", icon: <Send /> },
   APPROVED: { label: "Client Approved", icon: <ThumbsUp />, confirm: "This updates the budget and forecast profit for the job." },
   REJECTED: { label: "Client Rejected", icon: <ThumbsDown />, confirm: "The extra cost won't be added to the budget or charged.", danger: true },
-  INVOICED: { label: "Mark as Invoiced", icon: <Receipt />, confirm: "We'll add it to Money In for this job as an invoice raised today." },
+  INVOICED: { label: "Already Invoiced Elsewhere", icon: <Receipt />, confirm: "We'll add it to Money In for this job as an invoice raised today. (Use Create Invoice instead to make a tax invoice here.)" },
   PAID: { label: "Mark as Paid", icon: <CircleDollarSign />, confirm: "We'll mark the invoice as paid today in Money In." },
 };
 
@@ -28,6 +29,7 @@ export function VariationActions({
   whoPays,
   wasSent,
   pendingDays,
+  invoice,
 }: {
   id: string;
   status: string;
@@ -35,13 +37,16 @@ export function VariationActions({
   wasSent: boolean;
   /** A stage + days still waiting to be applied to the schedule */
   pendingDays: { stageName: string; days: number } | null;
+  /** onInvoice: billed on an app invoice (its steps follow that invoice). create: link to make one. */
+  invoice?: { onInvoice?: { id: string; label: string }; createHref?: string };
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [impact, setImpact] = useState<ApprovalImpact | null>(null);
-  const next = nextSteps(status, whoPays);
-  const prev = previousStep(status, whoPays, wasSent);
+  const locked = !!invoice?.onInvoice;
+  const next = locked ? [] : nextSteps(status, whoPays);
+  const prev = locked ? null : previousStep(status, whoPays, wasSent);
 
   // Absorbed extra costs: "Approve" reads better than "Client Approved"
   const labelFor = (to: string) =>
@@ -70,10 +75,19 @@ export function VariationActions({
 
   return (
     <div className="flex flex-col gap-3">
+      {invoice?.onInvoice && (
+        <p className="rounded-xl bg-surface px-4 py-3 text-base">
+          Billed on <Link href={`/invoices/${invoice.onInvoice.id}`} className="font-bold text-brand hover:underline">{invoice.onInvoice.label}</Link>.
+          It becomes Paid when that invoice is paid.
+        </p>
+      )}
+      {invoice?.createHref && status === "APPROVED" && (
+        <Button asChild size="lg"><Link href={invoice.createHref}><FileText /> Create Invoice</Link></Button>
+      )}
       {next.length > 0 && (
         <div className="flex flex-col gap-3 sm:flex-row">
           {next.map((to, i) => (
-            <Button key={to} size="lg" variant={i === 0 ? (ACTIONS[to].danger ? "danger" : "primary") : ACTIONS[to].danger ? "secondary" : "secondary"} disabled={busy}
+            <Button key={to} size="lg" variant={i === 0 && !(to === "INVOICED" && invoice?.createHref) ? (ACTIONS[to].danger ? "danger" : "primary") : "secondary"} disabled={busy}
               onClick={() => (ACTIONS[to].confirm ? setConfirm(to) : move(to))} className="sm:flex-1">
               {ACTIONS[to].icon} {labelFor(to)}
             </Button>

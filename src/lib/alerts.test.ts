@@ -46,3 +46,23 @@ describe("home alerts", () => {
     expect(buildAlerts([], [{ name: "A", projectId: "p", projectName: "P", endDate: makeDate(2026, 11, 30), done: false }], [], today)[0].text).toBe("A on P is 1 day overdue");
   });
 });
+
+describe("money alerts", () => {
+  it("flags overdue bills and client invoices, but not paid or not-yet-due ones", () => {
+    const a = buildAlerts([], [], [], today, {
+      bills: [
+        { supplier: "Brightline Electrical", dueDate: makeDate(2026, 11, 21), paidDate: null, amountIncCents: 1320000 },
+        { supplier: "Paid Co", dueDate: makeDate(2026, 11, 1), paidDate: makeDate(2026, 11, 2), amountIncCents: 100 },
+        { supplier: "Later Co", dueDate: makeDate(2026, 12, 20), paidDate: null, amountIncCents: 100 },
+      ],
+      invoices: [
+        { id: "i1", label: "INV-0004", clientName: "Jo Smith", status: "SENT", dueDate: makeDate(2026, 11, 28), paidDate: null },
+        { id: "i2", label: "INV-0005", clientName: "Jo Smith", status: "DRAFT", dueDate: makeDate(2026, 11, 1), paidDate: null },
+      ],
+    }).map((x) => x.text);
+    expect(a).toEqual([
+      "Bill from Brightline Electrical ($13,200.00) is 10 days overdue",
+      "INV-0004 to Jo Smith is 3 days overdue",
+    ]);
+  });
+});

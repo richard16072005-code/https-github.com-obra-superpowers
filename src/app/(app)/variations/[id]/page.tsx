@@ -15,6 +15,7 @@ import { categoryLabel, variationNumber, variationReasonLabel, whoPaysLabel } fr
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { addGst, formatMoney, formatPercent, gstOn, markupAmount } from "@/lib/money";
 import { isEditable } from "@/lib/variation-flow";
+import { invoiceNumber } from "@/lib/invoicing";
 
 export default async function VariationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -29,6 +30,7 @@ export default async function VariationPage({ params }: { params: Promise<{ id: 
   const num = variationNumber(v.number);
   const client = v.whoPays === "CLIENT";
   const approved = ["APPROVED", "INVOICED", "PAID"].includes(v.status);
+  const line = await db.invoiceLine.findFirst({ where: { variationId: v.id, invoice: { deletedAt: null } }, include: { invoice: true } });
 
   const row = (label: string, value: React.ReactNode, help?: string, strong?: boolean) => (
     <div className="flex items-baseline justify-between gap-4 py-2.5">
@@ -71,6 +73,11 @@ export default async function VariationPage({ params }: { params: Promise<{ id: 
             whoPays={v.whoPays}
             wasSent={!!v.sentAt}
             pendingDays={approved && v.stage && !v.scheduleApplied && v.extraDays > 0 ? { stageName: v.stage.name, days: v.extraDays } : null}
+            invoice={
+              line
+                ? { onInvoice: { id: line.invoice.id, label: `${invoiceNumber(line.invoice.number)}${line.invoice.status === "DRAFT" ? " (draft)" : ""}` } }
+                : client ? { createHref: `/invoices/new?project=${v.projectId}&variation=${v.id}` } : undefined
+            }
           />
         </div>
       </Card>

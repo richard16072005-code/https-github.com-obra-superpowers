@@ -22,6 +22,9 @@ export default async function EditTradePage({ params }: { params: Promise<{ id: 
           abn: t.abn ?? "",
           insuranceExpiry: dateToInput(t.insuranceExpiry),
           notes: t.notes ?? "",
+          bankAccountName: t.bankAccountName ?? "",
+          bankBsb: t.bankBsb ?? "",
+          bankAccountNumber: t.bankAccountNumber ?? "",
         }}
       />
     </>

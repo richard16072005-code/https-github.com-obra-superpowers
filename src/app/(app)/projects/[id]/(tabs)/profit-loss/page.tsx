@@ -3,15 +3,21 @@ import { FileDown, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatCard, profitTone } from "@/components/shared/indicators";
 import { MoneyLists } from "@/components/money/money-lists";
-import { getProject, getTrades } from "@/lib/data";
+import { getProject, getSettings, getTrades } from "@/lib/data";
 import { categoryLabel, costTypeLabel, incomeTypeLabel } from "@/lib/constants";
 import { dateToInput, formatDate, today } from "@/lib/dates";
 import { centsToInput, formatMoney, formatPercent } from "@/lib/money";
+import { billBadge, invoiceNumber } from "@/lib/invoicing";
+import { db } from "@/lib/db";
 
 export default async function ProjectPnlPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [p, trades] = await Promise.all([getProject(id), getTrades()]);
+  const [p, trades, settings] = await Promise.all([getProject(id), getTrades(), getSettings()]);
   if (!p) notFound();
+  const now = today();
+  const invoices = await db.invoice.findMany({ where: { projectId: id }, select: { id: true, number: true } });
+  const invLabel = Object.fromEntries(invoices.map((i) => [i.id, invoiceNumber(i.number)]));
+  const fileUrl = (path: string) => `/api/uploads/${path.split("/").map(encodeURIComponent).join("/")}`;
   const f = p.finance;
   const lineCat = Object.fromEntries(p.budgetLines.map((l) => [l.id, l.category]));
   const tradeName = Object.fromEntries(trades.map((t) => [t.id, t.businessName]));
@@ -45,7 +51,8 @@ export default async function ProjectPnlPage({ params }: { params: Promise<{ id:
 
       <MoneyLists
         projectId={p.id}
-        todayInput={dateToInput(today())}
+        todayInput={dateToInput(now)}
+        billTermsDays={settings.billTermsDays}
         trades={trades.map((t) => ({ id: t.id, name: t.businessName, type: t.tradeType }))}
         costs={costs.map((c) => ({
           id: c.id,
@@ -53,9 +60,13 @@ export default async function ProjectPnlPage({ params }: { params: Promise<{ id:
           sub: [formatDate(c.date), c.budgetLineId ? categoryLabel(lineCat[c.budgetLineId]) : "Not on budget", c.tradeId ? tradeName[c.tradeId] : c.supplierName ?? costTypeLabel(c.type), c.invoiceNumber].filter(Boolean).join(" · "),
           amountCents: c.amountCents,
           committed: c.status === "COMMITTED",
+          billText: c.status === "SPENT" ? billBadge(c, now).text : null,
+          billTone: billBadge(c, now).tone,
+          file: c.billFilePath ? { name: c.billFileName ?? "Their invoice", url: fileUrl(c.billFilePath) } : null,
           edit: {
             id: c.id, projectId: p.id, category: c.budgetLineId ? lineCat[c.budgetLineId] ?? "" : "", tradeId: c.tradeId ?? "", type: c.type, status: c.status,
             description: c.description, supplierName: c.supplierName ?? "", invoiceNumber: c.invoiceNumber ?? "", amount: centsToInput(c.amountCents), includesGst: false, date: dateToInput(c.date),
+            dueDate: dateToInput(c.dueDate), paid: !!c.paidDate, paidDate: dateToInput(c.paidDate),
           },
         }))}
         income={income.map((i) => ({
@@ -65,6 +76,7 @@ export default async function ProjectPnlPage({ params }: { params: Promise<{ id:
           amountCents: i.amountCents,
           paidText: i.datePaid ? `Paid ${formatDate(i.datePaid)}` : null,
           fromVariation: !!i.variationId,
+          invoice: i.invoiceId ? { id: i.invoiceId, label: invLabel[i.invoiceId] ?? "invoice" } : null,
           edit: {
             id: i.id, projectId: p.id, type: i.type, reference: i.reference ?? "", description: i.description, amount: centsToInput(i.amountCents), includesGst: false,
             dateRaised: dateToInput(i.dateRaised), paid: !!i.datePaid, datePaid: dateToInput(i.datePaid),

@@ -5,6 +5,7 @@ import {
   PieChart,
   FilePlus2,
   TrendingUp,
+  Receipt,
   HardHat,
   Settings,
   type LucideIcon,
@@ -27,6 +28,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/budgets", label: "Budgets", icon: PieChart },
   { href: "/variations", label: "Extra Costs", hint: "Variations", short: "Extra Costs", icon: FilePlus2 },
   { href: "/profit-loss", label: "Profit & Loss", short: "Profit", icon: TrendingUp },
+  { href: "/invoices", label: "Invoices & Bills", short: "Invoices", icon: Receipt },
   { href: "/trades", label: "Trades", hint: "Subcontractors", icon: HardHat },
   { href: "/settings", label: "Settings", icon: Settings },
 ];

@@ -60,7 +60,7 @@ export default async function TradePage({ params }: { params: Promise<{ id: stri
         </div>
       </div>
 
-      <div className="mb-6 grid gap-4 md:grid-cols-3">
+      <div className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {t.phone && (
           <Button asChild size="lg" className="h-16 text-lg">
             <a href={`tel:${t.phone.replace(/[^\d+]/g, "")}`}>
@@ -78,6 +78,17 @@ export default async function TradePage({ params }: { params: Promise<{ id: stri
         <div className="flex min-h-16 flex-col justify-center rounded-xl bg-surface px-5">
           <span className="text-sm font-semibold text-muted">ABN</span>
           <span className="text-lg font-bold tabular-nums">{t.abn ?? "Not entered"}</span>
+        </div>
+        <div className="flex min-h-16 flex-col justify-center rounded-xl bg-surface px-5 py-2">
+          <span className="text-sm font-semibold text-muted">Bank details</span>
+          {t.bankBsb || t.bankAccountNumber ? (
+            <span className="text-base font-bold tabular-nums">
+              {t.bankAccountName && <span className="block font-semibold">{t.bankAccountName}</span>}
+              BSB {t.bankBsb ?? "?"} · Acc {t.bankAccountNumber ?? "?"}
+            </span>
+          ) : (
+            <span className="text-base text-muted">Not entered (add them under Edit)</span>
+          )}
         </div>
       </div>
       {t.notes && <p className="mb-6 rounded-xl bg-surface p-5 text-base">{t.notes}</p>}

@@ -8,6 +8,7 @@ import { fail } from "@/lib/action-result";
 import { ROLES } from "@/lib/roles";
 import { parsePercent } from "@/lib/money";
 import { formatAbn, isValidAbn } from "@/lib/abn";
+import { formatBsb, isValidBsb } from "@/lib/invoicing";
 import { savePhoto } from "@/lib/uploads";
 
 const clean = (s: string | undefined) => (s ?? "").trim() || null;
@@ -21,6 +22,11 @@ export type CompanyInput = {
   gst: string;
   markup: string;
   contingency: string;
+  invoiceTermsDays: string;
+  billTermsDays: string;
+  bankAccountName: string;
+  bankBsb: string;
+  bankAccountNumber: string;
 };
 
 export async function saveCompany(input: CompanyInput) {
@@ -37,6 +43,14 @@ export async function saveCompany(input: CompanyInput) {
   const gstRateBps = pct(input.gst, "gst", 5000);
   const defaultMarkupBps = pct(input.markup, "markup", 20000);
   const defaultContingencyBps = pct(input.contingency, "contingency", 5000);
+  const days = (v: string, key: string) => {
+    const n = Number(v.trim() || "14");
+    if (!Number.isInteger(n) || n < 0 || n > 120) errors[key] = "Please enter a number of days between 0 and 120.";
+    return n;
+  };
+  const invoiceTermsDays = days(input.invoiceTermsDays, "invoiceTermsDays");
+  const billTermsDays = days(input.billTermsDays, "billTermsDays");
+  if (input.bankBsb.trim() && !isValidBsb(input.bankBsb)) errors.bankBsb = "A BSB is 6 digits, like 062-000.";
   if (Object.keys(errors).length) return fail("Please fix the highlighted fields.", errors);
 
   await db.companySettings.upsert({
@@ -44,10 +58,14 @@ export async function saveCompany(input: CompanyInput) {
     update: {
       companyName: input.companyName.trim(), abn: input.abn.trim() ? formatAbn(input.abn) : null, address: clean(input.address),
       phone: clean(input.phone), email: clean(input.email), gstRateBps, defaultMarkupBps, defaultContingencyBps,
+      invoiceTermsDays, billTermsDays, bankAccountName: clean(input.bankAccountName),
+      bankBsb: input.bankBsb.trim() ? formatBsb(input.bankBsb) : null, bankAccountNumber: clean(input.bankAccountNumber),
     },
     create: {
       id: 1, companyName: input.companyName.trim(), abn: input.abn.trim() ? formatAbn(input.abn) : null, address: clean(input.address),
       phone: clean(input.phone), email: clean(input.email), gstRateBps, defaultMarkupBps, defaultContingencyBps,
+      invoiceTermsDays, billTermsDays, bankAccountName: clean(input.bankAccountName),
+      bankBsb: input.bankBsb.trim() ? formatBsb(input.bankBsb) : null, bankAccountNumber: clean(input.bankAccountNumber),
     },
   });
   revalidatePath("/", "layout");

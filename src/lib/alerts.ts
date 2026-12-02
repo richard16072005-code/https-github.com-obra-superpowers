@@ -8,7 +8,7 @@
 import { categoryLabel } from "./constants";
 import { daysBetween } from "./dates";
 import { insuranceStatus } from "./insurance";
-import type { Bps, Cents } from "./money";
+import { formatMoney, type Bps, type Cents } from "./money";
 
 export const HOME_ALERT_BPS = 9000;
 
@@ -27,7 +27,12 @@ type AlertTrade = { id: string; businessName: string; insuranceExpiry: Date | nu
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const LIVE = ["WON", "IN_PROGRESS", "ON_HOLD"];
 
-export function buildAlerts(projects: AlertProject[], stages: AlertStage[], trades: AlertTrade[], today: Date): Alert[] {
+type AlertMoney = {
+  bills?: { supplier: string; dueDate: Date | null; paidDate: Date | null; amountIncCents: Cents }[];
+  invoices?: { id: string; label: string; clientName: string; status: string; dueDate: Date; paidDate: Date | null }[];
+};
+
+export function buildAlerts(projects: AlertProject[], stages: AlertStage[], trades: AlertTrade[], today: Date, money: AlertMoney = {}): Alert[] {
   const alerts: Alert[] = [];
 
   for (const p of projects.filter((x) => LIVE.includes(x.status))) {
@@ -57,6 +62,15 @@ export function buildAlerts(projects: AlertProject[], stages: AlertStage[], trad
     if (state === "expired") alerts.push({ level: "danger", text: `${t.businessName}'s insurance expired ${plural(-days!, "day")} ago`, href: `/trades/${t.id}` });
     if (state === "soon")
       alerts.push({ level: "warning", text: days === 0 ? `${t.businessName}'s insurance expires today` : `${t.businessName}'s insurance expires in ${plural(days!, "day")}`, href: `/trades/${t.id}` });
+  }
+
+  for (const b of money.bills ?? []) {
+    if (b.paidDate || !b.dueDate || b.dueDate >= today) continue;
+    alerts.push({ level: "danger", text: `Bill from ${b.supplier} (${formatMoney(b.amountIncCents)}) is ${plural(daysBetween(b.dueDate, today), "day")} overdue`, href: "/invoices?tab=bills" });
+  }
+  for (const i of money.invoices ?? []) {
+    if (i.status !== "SENT" || i.paidDate || i.dueDate >= today) continue;
+    alerts.push({ level: "danger", text: `${i.label} to ${i.clientName} is ${plural(daysBetween(i.dueDate, today), "day")} overdue`, href: `/invoices/${i.id}` });
   }
 
   return alerts.sort((a, b) => (a.level === b.level ? 0 : a.level === "danger" ? -1 : 1));

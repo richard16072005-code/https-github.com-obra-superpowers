@@ -68,7 +68,7 @@ The sample accounts all use the password **`Casava2026!`**:
 | Project Manager | pm@casava.com.au |
 | Admin / Bookkeeper | admin@casava.com.au |
 
-**Before real use:** sign in as the Owner and go to **Settings → Who can sign in**. Change these to your real people and emails, and give everyone their own password. Each person can then change their own password under **Settings → Your password**.
+**Before real use:** in **Settings**, replace the sample company ABN and bank details (they're printed on client invoices). Then go to **Settings → Who can sign in**. Change these to your real people and emails, and give everyone their own password. Each person can then change their own password under **Settings → Your password**.
 
 Roles: the **Owner** can do everything, including managing who can sign in. **Project Managers** and **Admins** can do everything else.
 
@@ -93,8 +93,8 @@ Everything lives in two places inside the app folder:
 
 | What | Where |
 |---|---|
-| The database (projects, budgets, money, extra costs, trades, users) | `prisma/casava.db` |
-| Photos, project files and an uploaded logo | the `uploads` folder |
+| The database (projects, budgets, money, invoices, bills, extra costs, trades, users) | `prisma/casava.db` |
+| Photos, project files, bill attachments and an uploaded logo | the `uploads` folder |
 
 **The easy way:** in the app, go to **Settings → Download Backup**. You get one `.zip` file with both. Save it somewhere safe that isn't the app's computer, such as Google Drive, OneDrive or a USB stick. Keep a few weeks of backups.
 
@@ -136,7 +136,8 @@ Then start it again with `npm start`. Download a backup before updating, just in
 - **Stack:** Next.js 15 (App Router) + TypeScript, Tailwind CSS with shadcn/ui-style components (Radix), Prisma + SQLite, Recharts, FullCalendar, @react-pdf/renderer, ExcelJS.
 - **Money:** all amounts are stored as whole cents **excluding GST**. All money maths is in `src/lib/money.ts` (integer cents, never floating point). Percentages are stored as basis points (10% = 1000). Project calculations (budget lines, forecast profit) are in `src/lib/finance.ts`.
 - **How forecast profit works:** contract value plus approved client-paid extra costs, minus for each budget line (except Profit Margin) whichever is bigger, its budget or what's spent plus committed. Completed jobs use actual costs only. Full details are at the top of `src/lib/finance.ts`.
-- **Tests:** `npm test` runs the unit tests (GST, markup, margin, forecast profit, budget rules, extra-cost steps, P&L periods, alerts, dates, ABN).
+- **Tests:** `npm test` runs the unit tests (GST, markup, margin, forecast profit, budget rules, extra-cost steps, invoices and bills, P&L periods, alerts, dates, ABN).
+- **Invoices:** a sent or paid invoice keeps one Money In entry in step with it, and moves any extra costs on it to Invoiced or Paid (`src/lib/invoice-sync.ts`). Drafts don't count anywhere.
 - **Dates:** stored as the calendar day (midnight UTC). "Today" uses Sydney time by default. Set `BUSINESS_TIMEZONE` in `.env` (e.g. `Australia/Perth`) to change it.
 - **Financial year:** runs July–June.
 - **Switching to Postgres later:** change `provider` in `prisma/schema.prisma` to `postgresql`, set `DATABASE_URL` to the Postgres address, then create fresh migrations. Note that the "Download Backup" button uses SQLite's `VACUUM INTO` and would need changing.

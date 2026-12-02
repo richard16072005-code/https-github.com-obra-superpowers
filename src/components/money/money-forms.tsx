@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Check } from "lucide-react";
+import { Camera, Check, Paperclip, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -12,7 +12,7 @@ import { Field, MoreDetails } from "@/components/forms/field";
 import { MoneyInput } from "@/components/forms/money-input";
 import { ChoiceCards } from "@/components/forms/wizard";
 import { BUDGET_CATEGORIES, COST_TYPES, INCOME_TYPES } from "@/lib/constants";
-import { saveCost, saveIncome, type CostInput, type IncomeInput } from "@/lib/actions/money";
+import { attachBillFile, removeBillFile, saveCost, saveIncome, type CostInput, type IncomeInput } from "@/lib/actions/money";
 
 function GstToggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -37,27 +37,51 @@ export function CostDialog({
   value,
   onClose,
   trades,
+  projects,
+  existingFile,
+  billTermsDays = 14,
 }: {
   value: CostInput | null;
   onClose: () => void;
   trades: { id: string; name: string; type: string }[];
+  /** Shown as a "Project" picker when the dialog is opened from the Bills page */
+  projects?: { id: string; name: string }[];
+  existingFile?: { name: string; url: string } | null;
+  billTermsDays?: number;
 }) {
   const router = useRouter();
   const [v, setV] = useState<CostInput | null>(value);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [keepFile, setKeepFile] = useState(!!existingFile);
+  const camera = useRef<HTMLInputElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!v) return;
+    if (projects && !v.projectId) {
+      setErrors({ projectId: "Please choose the project." });
+      return toast.error("Please choose the project.");
+    }
     setSaving(true);
     const res = await saveCost(v);
-    setSaving(false);
     if (!res.ok) {
+      setSaving(false);
       setErrors(res.fieldErrors ?? {});
       return toast.error(res.error);
     }
-    toast.success("Money Out saved ✓");
+    if (file) {
+      const fd = new FormData();
+      fd.append("file", file);
+      const up = await attachBillFile(res.data.id, fd);
+      if (!up.ok) toast.error(`Saved, but the attachment didn't upload: ${up.error}`);
+    } else if (existingFile && !keepFile) {
+      await removeBillFile(res.data.id);
+    }
+    setSaving(false);
+    toast.success(v.status === "SPENT" ? "Bill saved ✓" : "Money Out saved ✓");
     setErrors({});
     onClose();
     router.refresh();
@@ -70,6 +94,14 @@ export function CostDialog({
         <DialogDescription>A trade invoice, materials, hire, or a quote you&apos;ve accepted.</DialogDescription>
         {v && (
           <form onSubmit={submit} className="mt-5 space-y-5" noValidate>
+            {projects && (
+              <Field label="Project" htmlFor="cProject" error={errors.projectId}>
+                <NativeSelect id="cProject" value={v.projectId} onChange={(e) => setV({ ...v, projectId: e.target.value })}>
+                  <option value="">Choose a project…</option>
+                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </NativeSelect>
+              </Field>
+            )}
             <Field label="What was it for?" htmlFor="cDesc" error={errors.description}>
               <Input id="cDesc" value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} placeholder="e.g. Plastering: 50% progress" autoFocus />
             </Field>
@@ -99,6 +131,43 @@ export function CostDialog({
                 {trades.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </NativeSelect>
             </Field>
+            {v.status === "SPENT" && (
+              <div className="space-y-5 rounded-xl bg-surface p-4">
+                <p className="text-base font-bold">Paying the bill</p>
+                <Field label="Due date" htmlFor="cDue" error={errors.dueDate} hint={v.dueDate ? undefined : `Leave empty for ${billTermsDays} days after the invoice date.`}>
+                  <Input id="cDue" type="date" value={v.dueDate} onChange={(e) => setV({ ...v, dueDate: e.target.value })} className="max-w-xs" />
+                </Field>
+                <label className="flex min-h-12 cursor-pointer items-center gap-3 text-base font-semibold">
+                  <input type="checkbox" className="size-6 accent-[var(--color-brand)]" checked={v.paid}
+                    onChange={(e) => setV({ ...v, paid: e.target.checked, paidDate: v.paidDate || new Date().toISOString().slice(0, 10) })} />
+                  We&apos;ve paid this
+                </label>
+                {v.paid && (
+                  <Field label="Date paid" htmlFor="cPaid">
+                    <Input id="cPaid" type="date" value={v.paidDate} onChange={(e) => setV({ ...v, paidDate: e.target.value })} className="max-w-xs" />
+                  </Field>
+                )}
+                <div>
+                  <p className="mb-2 text-base font-semibold">Their invoice <span className="font-normal text-muted">(optional)</span></p>
+                  <input ref={camera} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+                  <input ref={picker} type="file" accept="image/*,application/pdf" className="sr-only" onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+                  {file || (existingFile && keepFile) ? (
+                    <div className="flex items-center gap-3 rounded-xl border-2 border-line bg-white px-4 py-2">
+                      <Paperclip className="size-5 shrink-0 text-brand" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate text-base font-semibold">{file ? file.name : existingFile!.name}</span>
+                      <Button type="button" variant="ghost" size="icon" aria-label="Remove attachment" onClick={() => { setFile(null); setKeepFile(false); }}>
+                        <X className="text-muted" />
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" variant="secondary" onClick={() => camera.current?.click()}><Camera /> Take a Photo</Button>
+                      <Button type="button" variant="ghost" onClick={() => picker.current?.click()}><Paperclip /> Attach PDF or Photo</Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
             <MoreDetails open={!!(value?.invoiceNumber || value?.supplierName)}>
               <Field label="Type" htmlFor="cType">
                 <NativeSelect id="cType" value={v.type} onChange={(e) => setV({ ...v, type: e.target.value })}>
